@@ -1,0 +1,103 @@
+{
+  "source": "bolt",
+  "capabilities": [
+    {
+      "capability": "code",
+      "source": "src",
+      "outcome": "migrate",
+      "status": "in_progress",
+      "next_action": "Import existing TanStack pages preserving target framework versions"
+    },
+    {
+      "capability": "schema",
+      "source": "src/integrations/supabase/types.ts and partial drizzle migrations",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "Reconstruct complete schema from source types and queries"
+    },
+    {
+      "capability": "records",
+      "source": "No table exports attached",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "Request application table CSV/JSON exports after preview"
+    },
+    {
+      "capability": "auth identities",
+      "source": "No user export attached",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "Request original IDs and emails; verify first-login linking after import"
+    },
+    {
+      "capability": "authorization",
+      "source": "Auth middleware, API guards, user_roles",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "Preserve server-validated roles and ownership policies"
+    },
+    {
+      "capability": "uploaded file bytes",
+      "source": "Bundled public media and remote storage references",
+      "outcome": "preserve",
+      "status": "pending",
+      "next_action": "Import bundled images; request remote storage files"
+    },
+    {
+      "capability": "external providers",
+      "source": "Gemini/OpenAI and Lovable AI gateway",
+      "outcome": "preserve",
+      "status": "pending",
+      "next_action": "Preserve selected providers and request missing keys securely before live verification"
+    },
+    {
+      "capability": "public endpoints",
+      "source": "src/routes/api",
+      "outcome": "preserve",
+      "status": "pending",
+      "next_action": "Inspect all handlers and retain safe external paths"
+    },
+    {
+      "capability": "callbacks",
+      "source": "Auth screens and reset-password route",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "Use Cloud authentication and same-origin redirects"
+    },
+    {
+      "capability": "webhooks",
+      "source": "Source API routes",
+      "outcome": "preserve",
+      "status": "pending",
+      "next_action": "Inspect call sites"
+    },
+    {
+      "capability": "schedules",
+      "source": "Cron authentication and API routes",
+      "outcome": "preserve",
+      "status": "pending",
+      "next_action": "Identify schedule targets and cutover requirements"
+    },
+    {
+      "capability": "secrets",
+      "source": "Source variable names only",
+      "outcome": "preserve",
+      "status": "pending",
+      "next_action": "Never copy exported environment file; request retained provider keys securely"
+    },
+    {
+      "capability": "cutover",
+      "source": "Published provider URLs, manifest, sitemap",
+      "outcome": "migrate",
+      "status": "pending",
+      "next_action": "Update URLs after publishing"
+    },
+    {
+      "capability": "verification",
+      "source": "Source tests and live browser",
+      "outcome": "verify",
+      "status": "pending",
+      "next_action": "Run representative tests and desktop/mobile flows"
+    }
+  ]
+}

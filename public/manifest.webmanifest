@@ -1,0 +1,34 @@
+{
+  "id": "/",
+  "name": "منصة المستشار القانوني اليمني وشركائه",
+  "short_name": "المستشار",
+  "description": "منصة خدمات واستشارات قانونية يمنية في صنعاء: استشارات فورية، حجز المواعيد والتوكيلات، فحص البصائر، نماذج العقود، الحاسبات والمحكمة الافتراضية.",
+  "start_url": "/",
+  "scope": "/",
+  "dir": "rtl",
+  "lang": "ar",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#050A15",
+  "background_color": "#050A15",
+  "icons": [
+    {
+      "src": "/__l5e/assets-v1/e3dbb213-5c3c-4355-ab82-55c60e8f8f52/icons-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/__l5e/assets-v1/44cfedb5-dbba-412d-aa6c-1b3dd0a7f11a/icons-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/__l5e/assets-v1/0c0d23b5-f998-478e-bdf1-4aa9a839b5bb/icons-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
