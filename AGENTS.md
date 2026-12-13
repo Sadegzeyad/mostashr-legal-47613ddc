@@ -34,5 +34,6 @@ use the editor.
 - All knowledge_sources content writes use the database article trigger; manually corrected articles stay protected until explicit reparse.
 - Both chat and quality benchmark must finalize through legal-grounding.server before exposing generated text; direct numbered-law requests bypass inference.
 - Notebook membership and disabled-state filtering apply to advisor retrieval; notebook summaries are derived content, not authoritative statute text.
+- Share canonical aliases and Dice matching (>0.5) through legal-articles for direct retrieval and citation verification; rank canonical matches first and never relax literal quotation checks.
 - Store provider keys only in service-role-only ai_provider_keys with AES-GCM; return metadata and last_four only and check admin role before mutations.
 - Gateway inference uses the SDK; BYOK requests use fixed provider endpoints, never caller-supplied URLs, and never fall back after an unknown billed outcome.

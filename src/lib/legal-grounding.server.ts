@@ -1,5 +1,5 @@
 import { getPortableSupabaseAdmin } from './server-env.server';
-import { extractArticleRequests, normalizeLawName, renderStoredArticle, verifyStoredCitations, type StoredLegalArticle } from './legal-articles';
+import { extractArticleRequests, findMatchingArticle, normalizeArticleNumber, normalizeLawName, renderStoredArticle, verifyStoredCitations, type StoredLegalArticle } from './legal-articles';
 export async function loadArticleAndNotebookContext(query:string) {
  const db=await getPortableSupabaseAdmin();
  if(!db) throw new Error('تعذر الاتصال بالمكتبة للتحقق من المواد.');
@@ -7,7 +7,8 @@ export async function loadArticleAndNotebookContext(query:string) {
  if(requests.length) {
   const rows=await db.from('legal_articles').select('*,knowledge_sources!source_id(source_citation,indexed,notebook_id,legal_notebooks(enabled))').in('article_number',requests.map(r=>r.number)).limit(200);
   if(rows.error)throw new Error('تعذر جلب المادة مباشرة من المكتبة.');
-  const matches= requests.map(r=> rows.data.find(a=>a.article_number===r.number && normalizeLawName(a.law_name)===normalizeLawName(r.law) && a.knowledge_sources?.indexed && (!a.knowledge_sources.legal_notebooks || a.knowledge_sources.legal_notebooks.enabled)));
+  const eligible=rows.data.filter(a=>a.knowledge_sources?.indexed && (!a.knowledge_sources.legal_notebooks || a.knowledge_sources.legal_notebooks.enabled));
+  const matches= requests.map(r=>findMatchingArticle(eligible,r));
   const directAnswer=matches.map(a=>a ? renderStoredArticle(a,a.knowledge_sources?.source_citation) : 'غير موثّق: لا تتوفر المادة المطلوبة في المكتبة؛ لا يمكن عرض نص أو نسبة حكم إلى قانون دون مصدر.').join('\n\n');
   const rejections=requests.filter((_,i)=>!matches[i]).map(r=>({article_number:r.number,law_name:r.law,rejected_text:query,reason:'طلب مباشر لمادة ناقصة في المكتبة'}));
   if(rejections.length) {const logged=await db.from('citation_rejections').insert(rejections);if(logged.error)throw new Error('تعذر تسجيل المادة الناقصة.');}
@@ -34,7 +35,7 @@ export async function loadArticleAndNotebookContext(query:string) {
 }
 export async function finalizeGroundedAnswer(answer:string) {
  const db=await getPortableSupabaseAdmin();if(!db)throw new Error('تعذر التحقق من الإجابة؛ لم تُعرض اقتباسات غير موثقة.');
- const numbers=[...answer.matchAll(/(?:المادة|مادة)\s*\(?\s*([0-9٠-٩]+(?:\s*مكرر)?)/g)].map(m=>(m[1] ?? '').replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))));
+ const numbers=[...answer.matchAll(/(?:المادة|مادة)\s*\(?\s*([0-9٠-٩۰-۹]+(?:\s*مكرر)?)/g)].map(m=>normalizeArticleNumber(m[1] ?? ''));
  let articles:StoredLegalArticle[]=[];
  if(numbers.length) {
   const res=await db.from('legal_articles').select('*,knowledge_sources!source_id(indexed,legal_notebooks(enabled))').in('article_number',numbers).limit(300);
