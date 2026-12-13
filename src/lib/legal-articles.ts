@@ -95,14 +95,14 @@ export function verifyStoredCitations(answer: string, articles: StoredLegalArtic
         rejected.push({ article_number: claim.number, law_name: claim.law, rejected_text: line, reason: 'المادة غير موجودة في المكتبة' });
       } else {
         matched.push(a); verified.add(a.id);
-        const quotes = [...line.matchAll(/«([\s\S]*?)»|"([^"\n]+)"/g)].map(m => m[1] ?? m[2] ?? '');
+        const quotes = [...line.matchAll(/«([\s\S]*?)»|"([^"]+)"/g)].map(m => m[1] ?? m[2] ?? '');
         if (!quotes.length || quotes.some(q => q !== a.literal_text)) rejected.push({article_number: claim.number,law_name: claim.law,rejected_text: line,reason:'استبدال الإحالة أو الاقتباس بالنص الحرفي'});
       }
     }
     return matched.length ? matched.map(a => renderStoredArticle(a)).join('\n\n') : 'غير موثّق: لا تتوفر المادة المشار إليها في المكتبة؛ حُذفت نسبتها إلى قانون بعينه.';
   }).join('\n');
   // Quotations outside attributed lines must also match the library literally.
-  text = text.replace(/«([\s\S]*?)»|"([^"\n]+)"/g, (full: string, a: string | undefined, b: string | undefined) => {
+  text = text.replace(/«([\s\S]*?)»|"([^"]+)"/g, (full: string, a: string | undefined, b: string | undefined) => {
     const q = a ?? b ?? '';
     const match = articles.find(article => article.literal_text === q);
     if (match) { verified.add(match.id); return full; }

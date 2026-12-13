@@ -84,6 +84,9 @@ describe('الاسترجاع المباشر والتحقق الحرفي', () => 
     expect(result.text).toContain(`«${article.literal_text}»`);
     expect(result.text).not.toContain('«نص مختلف»');
   });
+  it('يقبل النص الحرفي متعدد الأسطر بين علامتي تنصيص', () => {
+    expect(verifyStoredCitations(`المادة 86 من المرافعات: "${article.literal_text}"`, [article]).rejected).toEqual([]);
+  });
   it('يرفض القانون الخطأ ولو تطابق الرقم', () => {
     const result = verifyStoredCitations(`المادة 86 من العقوبات: «${article.literal_text}»`, [article]);
     expect(result.verified).toEqual([]);
