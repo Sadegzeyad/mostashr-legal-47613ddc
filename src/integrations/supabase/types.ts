@@ -1678,9 +1678,11 @@ export type Database = {
           content: string
           created_at: string
           embedding: string | null
+          embedding_model: string | null
           id: string
           metadata: NonNullable<Json>
           normalized_content: string | null
+          semantic_embedding: number[] | null
           source_id: string
           token_count: number
           tsv: unknown
@@ -1694,9 +1696,11 @@ export type Database = {
           content: string
           created_at?: string
           embedding?: string | null
+          embedding_model?: string | null
           id?: string
           metadata?: NonNullable<Json>
           normalized_content?: string | null
+          semantic_embedding?: number[] | null
           source_id: string
           token_count?: number
           tsv?: unknown
@@ -1709,9 +1713,11 @@ export type Database = {
           content?: string
           created_at?: string
           embedding?: string | null
+          embedding_model?: string | null
           id?: string
           metadata?: NonNullable<Json>
           normalized_content?: string | null
+          semantic_embedding?: number[] | null
           source_id?: string
           token_count?: number
           tsv?: unknown
@@ -1966,6 +1972,81 @@ export type Database = {
         }
         Relationships: []
       }
+      legal_article_cards: {
+        Row: {
+          article_id: string
+          conditions: string[]
+          embedding: number[] | null
+          embedding_model: string | null
+          enriched_at: string | null
+          enrichment_hash: string
+          enrichment_model: string
+          exceptions: string[]
+          keywords: string[]
+          legal_effect: string
+          manually_edited: boolean
+          plain_summary: string
+          related_articles: NonNullable<Json>
+          sample_questions: string[]
+          search_text: string
+          synonyms: string[]
+          taxonomy: string
+          topic: string
+          tsv: unknown
+        }
+        ComputedFields: never
+        Insert: {
+          article_id: string
+          conditions?: string[]
+          embedding?: number[] | null
+          embedding_model?: string | null
+          enriched_at?: string | null
+          enrichment_hash?: string
+          enrichment_model?: string
+          exceptions?: string[]
+          keywords?: string[]
+          legal_effect?: string
+          manually_edited?: boolean
+          plain_summary?: string
+          related_articles?: NonNullable<Json>
+          sample_questions?: string[]
+          search_text?: string
+          synonyms?: string[]
+          taxonomy?: string
+          topic?: string
+          tsv?: never
+        }
+        Update: {
+          article_id?: string
+          conditions?: string[]
+          embedding?: number[] | null
+          embedding_model?: string | null
+          enriched_at?: string | null
+          enrichment_hash?: string
+          enrichment_model?: string
+          exceptions?: string[]
+          keywords?: string[]
+          legal_effect?: string
+          manually_edited?: boolean
+          plain_summary?: string
+          related_articles?: NonNullable<Json>
+          sample_questions?: string[]
+          search_text?: string
+          synonyms?: string[]
+          taxonomy?: string
+          topic?: string
+          tsv?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "legal_article_cards_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: true
+            referencedRelation: "legal_articles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       legal_articles: {
         Row: {
           article_number: string
@@ -2135,6 +2216,71 @@ export type Database = {
           },
         ]
       }
+      legal_index_jobs: {
+        Row: {
+          article_id: string | null
+          attempts: number
+          chunk_id: string | null
+          error: string | null
+          id: string
+          kind: string
+          locked_until: string | null
+          next_attempt_at: string
+          source_id: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          article_id?: string | null
+          attempts?: number
+          chunk_id?: string | null
+          error?: string | null
+          id?: string
+          kind: string
+          locked_until?: string | null
+          next_attempt_at?: string
+          source_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          article_id?: string | null
+          attempts?: number
+          chunk_id?: string | null
+          error?: string | null
+          id?: string
+          kind?: string
+          locked_until?: string | null
+          next_attempt_at?: string
+          source_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "legal_index_jobs_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: true
+            referencedRelation: "legal_articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "legal_index_jobs_chunk_id_fkey"
+            columns: ["chunk_id"]
+            isOneToOne: true
+            referencedRelation: "knowledge_chunks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "legal_index_jobs_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       legal_notebooks: {
         Row: {
           article_index: string
@@ -2187,6 +2333,7 @@ export type Database = {
           rating: string | null
           role: string | null
           sources: Json | null
+          verified_article_ids: string[]
         }
         ComputedFields: never
         Insert: {
@@ -2197,6 +2344,7 @@ export type Database = {
           rating?: string | null
           role?: string | null
           sources?: Json | null
+          verified_article_ids?: string[]
         }
         Update: {
           content?: string | null
@@ -2206,6 +2354,7 @@ export type Database = {
           rating?: string | null
           role?: string | null
           sources?: Json | null
+          verified_article_ids?: string[]
         }
         Relationships: [
           {
@@ -2932,6 +3081,28 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      claim_legal_jobs: {
+        Args: { batch_size?: number; job_kind: string }
+        Returns: {
+          article_id: string | null
+          attempts: number
+          chunk_id: string | null
+          error: string | null
+          id: string
+          kind: string
+          locked_until: string | null
+          next_attempt_at: string
+          source_id: string
+          status: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "legal_index_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -2939,6 +3110,19 @@ export type Database = {
         }
         Returns: boolean
       }
+      legal_cosine: { Args: { a: number[]; b: number[] }; Returns: number }
+      legal_source_index_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          embedded_count: number
+          enriched_count: number
+          failed_count: number
+          indexed_count: number
+          pending_count: number
+          source_id: string
+        }[]
+      }
+      normalize_arabic_legal: { Args: { value: string }; Returns: string }
       normalize_arabic_rag: { Args: { input_text: string }; Returns: string }
       search_knowledge_chunks: {
         Args: {
@@ -2960,6 +3144,34 @@ export type Database = {
           source_type: string
           title: string
         }[]
+      }
+      search_legal_engine: {
+        Args: {
+          match_limit?: number
+          query_text: string
+          query_vector?: number[]
+        }
+        Returns: {
+          article_number: string
+          chapter_title: string | null
+          id: string
+          issue_date: string | null
+          law_name: string
+          literal_text: string
+          manually_edited: boolean
+          part_title: string | null
+          position: number
+          source_id: string
+          status: string
+          superseded_by: string | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "legal_articles"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       select_advisor_provider_key: {
         Args: { key_id: string; model_id: string }
