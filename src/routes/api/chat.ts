@@ -25,7 +25,7 @@ import {
   buildPostStreamVerificationNotice,
   encodeAdvisorSourcesHeader,
 } from "@/lib/project-knowledge-rag";
-import { verifyLegalCitations } from "@/lib/yemeni-legal-rag";
+
 import {
   buildGeminiThinkingConfig,
   checkSlidingRateLimit,
@@ -191,7 +191,7 @@ export const Route = createFileRoute("/api/chat")({
           return new Response(error instanceof Error ? error.message : "تعذّر قراءة المرفق.", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
         }
         // Attachments are evidence only; retrieval continues to use the original question.
-        const prepared = await prepareAdvisorExecution({ latestUserQuery });
+        const prepared = await prepareAdvisorExecution({ latestUserQuery, history: trimmedMessages.slice(0,-1) });
         const {
           runtime,
           unifiedRag,
@@ -204,8 +204,8 @@ export const Route = createFileRoute("/api/chat")({
           "Content-Type": "text/plain; charset=utf-8",
           "Cache-Control": "no-store",
         };
-        if (unifiedRag && unifiedRag.sources.length > 0) {
-          responseHeaders[ADVISOR_SOURCES_HEADER] = encodeAdvisorSourcesHeader(unifiedRag.sources);
+        if (prepared.sources.length > 0) {
+          responseHeaders[ADVISOR_SOURCES_HEADER] = encodeAdvisorSourcesHeader(prepared.sources);
           responseHeaders["Access-Control-Expose-Headers"] = ADVISOR_SOURCES_HEADER;
         }
 
@@ -217,7 +217,7 @@ export const Route = createFileRoute("/api/chat")({
             const selected = prepared.selectedKey;
             const messages = mediaMessages.map(m => ({role:m.role,content:selected.provider === "gemini" ? m.parts : m.role === "assistant" ? m.content : m.parts.map(part => "text" in part ? {type:"text",text:part.text} : selected.provider === "anthropic" ? {type:"image",source:{type:"base64",media_type:part.inlineData.mimeType,data:part.inlineData.data}} : {type:"image_url",image_url:{url:`data:${part.inlineData.mimeType};base64,${part.inlineData.data}`}})}));
             const answer = await runOwnProvider({...selected,instructions,messages,maxTokens:runtime.maxTokens,temperature:runtime.temperature});
-            return new Response(await finalizeGroundedAnswer(answer),{headers:responseHeaders});
+            return new Response(await finalizeGroundedAnswer(answer,prepared.legalBundle),{headers:responseHeaders});
           } catch (error) {return new Response(error instanceof Error ? error.message : AI_UNAVAILABLE_USER_MESSAGE,{status:503,headers:responseHeaders});}
         }
 
@@ -254,7 +254,7 @@ export const Route = createFileRoute("/api/chat")({
                         // Buffer until every citation is checked.
                       }
                     }
-                    if (fullOutput.trim()) controller.enqueue(enc.encode(await finalizeGroundedAnswer(fullOutput)));
+                    if (fullOutput.trim()) controller.enqueue(enc.encode(await finalizeGroundedAnswer(fullOutput,prepared.legalBundle)));
                     if (!fullOutput.trim()) controller.enqueue(enc.encode(AI_UNAVAILABLE_USER_MESSAGE));
                   } catch {
                     if (!request.signal.aborted) controller.enqueue(enc.encode(`\n\n${AI_UNAVAILABLE_USER_MESSAGE}`));
@@ -324,7 +324,7 @@ export const Route = createFileRoute("/api/chat")({
                           // Buffer until every citation is checked.
                         }
                       }
-                      if (fullOutput.trim()) controller.enqueue(enc.encode(await finalizeGroundedAnswer(fullOutput)));
+                      if (fullOutput.trim()) controller.enqueue(enc.encode(await finalizeGroundedAnswer(fullOutput,prepared.legalBundle)));
                       controller.close();
                     } catch (err) {
                       controller.error(err);
@@ -377,10 +377,8 @@ export const Route = createFileRoute("/api/chat")({
               if (res.ok) {
                 const json = await res.json();
                 const rawText = String(json.choices?.[0]?.message?.content || "");
-                const finalText = runtime.enableRagForAdvisor
-                  ? verifyLegalCitations(rawText, allowedCitations).sanitizedText
-                  : rawText;
-                return new Response(await finalizeGroundedAnswer(rawText), {
+
+                return new Response(await finalizeGroundedAnswer(rawText,prepared.legalBundle), {
                   headers: responseHeaders,
                 });
               }

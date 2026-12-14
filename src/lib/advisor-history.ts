@@ -243,6 +243,7 @@ export async function saveAdvisorSession(
               conversation_id: convId,
               role: m.role,
               content: m.content,
+              verified_article_ids: m.role === "assistant" ? (m.sources ?? []).filter(s=>s.sourceOrigin === "library_law" && isUuid(s.id)).map(s=>s.id) : [],
               sources: {
                 kind: "advisor",
                 ...(m.sources?.length ? { items: m.sources } : {}),

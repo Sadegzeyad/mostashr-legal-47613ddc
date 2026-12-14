@@ -8,6 +8,13 @@
       "when": 1797201892009,
       "tag": "0000_unified_legal_engine",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797207103907,
+      "tag": "0001_article_only_semantic_search",
+      "breakpoints": true
     }
   ]
 }

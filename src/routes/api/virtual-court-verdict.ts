@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { loadServerAiSettings, loadServerRagContext } from "@/lib/ai-server-config";
+import { loadServerAiSettings } from "@/lib/ai-server-config";
 import {
   AiGatewayError,
   checkSlidingRateLimit,
@@ -21,7 +21,7 @@ import type {
   CourtMessage,
   EvidenceInspectionResult,
 } from "@/lib/virtual-court-types";
-import { retrieveVerifiedYemeniStatutes } from "@/lib/yemeni-legal-rag";
+import { retrieveLegalEngine } from "@/lib/legal-engine.server";
 
 interface VerdictRequestBody {
   idempotencyKey?: string;
@@ -343,18 +343,8 @@ export const Route = createFileRoute("/api/virtual-court-verdict")({
             );
           }
 
-          const ragQuery = `${caseData.category} ${caseData.facts} ${appealFiling?.appealGrounds || ""}`;
-          const [{ runtime, prompts }, serverRag] = await Promise.all([
-            loadServerAiSettings(),
-            loadServerRagContext(ragQuery, true, 5, caseData.category),
-          ]);
-
-          const ragBundle = retrieveVerifiedYemeniStatutes({
-            query: ragQuery,
-            category: caseData.category,
-            dbMatches: runtime.enableRagForCourt ? serverRag.matches : [],
-            topK: 6,
-          });
+          const legalQuery = `${caseData.category} ${caseData.facts} ${caseData.opponentDefenses} ${transcript.slice(-4).map(m=>m.content).join(' ')} ${body.previousVerdictSummary || ""} ${appealFiling?.appealGrounds || ""}`;
+          const [{runtime,prompts},ragBundle]=await Promise.all([loadServerAiSettings(),retrieveLegalEngine(legalQuery,[],true)]);
 
           const { verdict, modelUsed } = await runJudgeVerdictAgent({
             caseData,

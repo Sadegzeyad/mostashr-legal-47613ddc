@@ -1,3 +1,4 @@
+import { normalizeArabicLegal, normalizeLegalDigits } from './legal-normalization';
 export interface KnowledgeSourceRecord {
   id: string;
   title: string | null;
@@ -184,9 +185,7 @@ const HINDI_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
 export function normalizeHindiNumerals(input: string): string {
-  return (input || "")
-    .replace(/[٠-٩]/g, (d) => String(HINDI_DIGITS.indexOf(d)))
-    .replace(/[۰-۹]/g, (d) => String(PERSIAN_DIGITS.indexOf(d)));
+  return normalizeLegalDigits(input || "");
 }
 
 const LEGAL_SPELLING_DICTIONARY: ReadonlyArray<readonly [RegExp, string]> = [
@@ -238,17 +237,7 @@ export function computeContentHash(input: string): string {
  * تطبيع النص العربي لتحسين دقة البحث الدلالي والكلمات المفتاحية في محرك RAG
  */
 export function normalizeArabicText(input: string): string {
-  return normalizeHindiNumerals(input || "")
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "") // إزالة التشكيل والمد
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/ؤ/g, "و")
-    .replace(/ئ/g, "ي")
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
+  return normalizeArabicLegal(input);
 }
 
 export function extractQueryTerms(query: string): string[] {

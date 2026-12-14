@@ -1,6 +1,6 @@
 import { getRequestUserId } from "@/lib/request-user.server";
 import { createFileRoute } from "@tanstack/react-router";
-import { loadServerAiSettings, loadServerRagContext } from "@/lib/ai-server-config";
+import { loadServerAiSettings } from "@/lib/ai-server-config";
 import {
   AiGatewayError,
   buildCumulativeCaseSummary,
@@ -26,7 +26,7 @@ import type {
   CourtMessage,
   EvidenceInspectionResult,
 } from "@/lib/virtual-court-types";
-import { retrieveVerifiedYemeniStatutes } from "@/lib/yemeni-legal-rag";
+import { retrieveLegalEngine } from "@/lib/legal-engine.server";
 
 type ChatAction =
   "analyze_case" | "court_turn" | "advisor_consult" | "appeal_admissibility" | "appeal_turn";
@@ -159,18 +159,8 @@ export const Route = createFileRoute("/api/virtual-court-chat")({
             );
           }
 
-          const ragQuery = `${caseData.category} ${caseData.facts} ${userMessage} ${body.appealFiling?.appealGrounds || ""}`;
-          const [{ runtime, prompts }, serverRag] = await Promise.all([
-            loadServerAiSettings(),
-            loadServerRagContext(ragQuery, true, 5, caseData.category),
-          ]);
-
-          const ragBundle = retrieveVerifiedYemeniStatutes({
-            query: ragQuery,
-            category: caseData.category,
-            dbMatches: runtime.enableRagForCourt ? serverRag.matches : [],
-            topK: 5,
-          });
+          const legalQuery = `${caseData.category} ${caseData.facts} ${caseData.opponentDefenses} ${transcript.slice(-4).map(m=>m.content).join(' ')} ${userMessage} ${body.appealFiling?.appealGrounds || ""}`;
+          const [{runtime,prompts},ragBundle]=await Promise.all([loadServerAiSettings(),retrieveLegalEngine(legalQuery,[],true)]);
 
           // Action: Background Case Analysis only
           if (action === "analyze_case") {

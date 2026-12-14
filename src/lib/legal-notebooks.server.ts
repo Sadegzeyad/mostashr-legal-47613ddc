@@ -3,7 +3,7 @@ import type { Database } from '@/integrations/supabase/types';
 import { z } from 'zod';
 import { getPortableSupabaseAdmin } from './server-env.server';
 import { normalizeArticleNumber } from './legal-articles';
-interface NotebookInput {action:string;id?:string;notebookId?:string;name:string;description:string;category:string;enabled:boolean;summary:string;glossary:string;faq:string;articleIndex:string;content:string;url:string;authority:string;official:boolean;issueDate?:string;articleNumber:string;part:string;chapter:string;status:string;supersededBy:string|null}
+interface NotebookInput {card?:import('./legal-card-schema').LegalCardInput;action:string;id?:string;notebookId?:string;name:string;description:string;category:string;enabled:boolean;summary:string;glossary:string;faq:string;articleIndex:string;content:string;url:string;authority:string;official:boolean;issueDate?:string;articleNumber:string;part:string;chapter:string;status:string;supersededBy:string|null}
 export async function fetchLegalPage(raw:string) {
  const url=new URL(raw);
  // No internal addresses, non-standard ports, credentials or redirects: prevents SSRF.
@@ -25,6 +25,10 @@ export async function fetchLegalPage(raw:string) {
 }
 export async function manageNotebookServer(d:NotebookInput,db:SupabaseClient<Database>) {
  let message='';
+ if(d.action==='card'){if(!d.id || !d.card)throw new Error('اختر المادة وأكمل البطاقة.');const {saveLegalCard}=await import('./legal-index-worker.server');await saveLegalCard(d.id,d.card,db);message='حُفظت بطاقة المعنى دون تغيير النص الحرفي؛ التضمين في الطابور.';}
+ if(d.action==='process'){const {processLegalIndexBatch}=await import('./legal-index-worker.server');message=await processLegalIndexBatch();}
+ if(d.action==='retry'){if(!d.id)throw new Error('اختر المهمة.');const r=await db.from('legal_index_jobs').update({status:'pending',error:null,attempts:0,next_attempt_at:new Date().toISOString(),locked_until:null}).eq('id',d.id).in('status',['failed','blocked']);if(r.error)throw new Error('تعذر إعادة المهمة.');message='أُعيدت المهمة إلى الطابور. المهام ذات النتيجة المجهولة تحتاج مراجعة ولا تعاد تلقائياً.';}
+
  if(d.action==='save') {
   if(!d.name) throw new Error('أدخل اسم الدفتر.');
   const payload={name:d.name,description:d.description,category:d.category,enabled:d.enabled,summary:d.summary,glossary:d.glossary,faq:d.faq,article_index:d.articleIndex,updated_at:new Date().toISOString()};
@@ -57,9 +61,7 @@ export async function manageNotebookServer(d:NotebookInput,db:SupabaseClient<Dat
   const payload={title,content,notebook_id:notebookId,category:d.category || null,indexed:true,source_type:'legal_notebook',source_url:url || null,source_authority:authority || null,is_official:official,fetched_at:url ? new Date().toISOString():null,source_citation:[authority,title,url].filter(Boolean).join(' — '),verification_status:'unverified',...(d.issueDate ? {effective_date:d.issueDate}:{})};
   const r=d.action==='refetch' && d.id ? await db.from('knowledge_sources').update(payload).eq('id',d.id).select('id').single() : await db.from('knowledge_sources').insert(payload).select('id').single();
   if(r.error)throw new Error('تعذر حفظ المصدر.');
-  const {reindexSingleSourceServer}=await import('./rag-hybrid.server');
-  const index=await reindexSingleSourceServer(r.data.id);
-  message=index.ok ? 'تم حفظ المصدر وفهرسته.' : 'حُفظ المصدر ومواده؛ تعذرت التضمينات، ويمكن إعادة الفهرسة من قاعدة المعرفة.';
+  message='تم حفظ المصدر ومواده؛ بطاقات المعنى والتضمين في الطابور. استخدم معالجة دفعة من لوحة الحالة.';
   // New sources regenerate derived notebook content; failures remain explicit and retryable.
   try {await regenerateNotebook(notebookId,db);message+=' تم تحديث محتوى الدفتر.';}catch{message+=' تعذر توليد ملخص الدفتر؛ استخدم إعادة التوليد.';}
  }
@@ -68,9 +70,14 @@ export async function manageNotebookServer(d:NotebookInput,db:SupabaseClient<Dat
  if(notebooks.error)throw new Error('تعذر تحميل الدفاتر.');
  const sources=await db.from('knowledge_sources').select('id,title,notebook_id,source_url,source_authority,is_official,fetched_at,effective_date').order('updated_at',{ascending:false}).limit(200);
  const articles=await db.from('legal_articles').select('*').order('position').limit(5000);
+ const cards=await db.from('legal_article_cards').select('*').limit(5000);
+ const jobs=await db.from('legal_index_jobs').select('*').eq('kind','enrich').order('updated_at',{ascending:false}).limit(100);
+ const admin=await getPortableSupabaseAdmin();if(!admin)throw new Error('تعذر قراءة حالة الفهرسة.');
+ const indexStatus=await admin.rpc('legal_source_index_status');
+ if(cards.error || jobs.error || indexStatus.error)throw new Error('تعذر تحميل البطاقات أو حالة الطابور.');
  const rejections=await db.from('citation_rejections').select('*').order('created_at',{ascending:false}).limit(100);
  if(sources.error || articles.error || rejections.error)throw new Error('تعذر تحميل المصادر أو سجل التحقق.');
- return {message,notebooks:notebooks.data ?? [],sources:sources.data ?? [],articles:articles.data ?? [],rejections:rejections.data ?? []};
+ return {cards:cards.data ?? [],jobs:jobs.data ?? [],indexStatus:indexStatus.data ?? [],message,notebooks:notebooks.data ?? [],sources:sources.data ?? [],articles:articles.data ?? [],rejections:rejections.data ?? []};
 }
 async function regenerateNotebook(id:string,db:SupabaseClient<Database>) {
  const notebook=await db.from('legal_notebooks').select('name,description').eq('id',id).single();

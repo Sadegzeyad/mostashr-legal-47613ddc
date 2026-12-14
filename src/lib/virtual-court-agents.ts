@@ -16,7 +16,8 @@ import {
   type VerdictData,
   type VerifiedLegalCitation,
 } from "@/lib/virtual-court-types";
-import { type RetrievedLegalRagBundle, verifyLegalCitations } from "@/lib/yemeni-legal-rag";
+import type { LegalEngineBundle } from "@/lib/legal-engine.server";
+import { finalizeCourtAnswer } from "@/lib/legal-grounding.server";
 
 function formatCalibrationBlock(caseData: CaseIntakeData): string {
   const matched = matchBenchmarkScenario(caseData.facts, caseData.opponentDefenses);
@@ -81,13 +82,13 @@ function formatOfficialTranscript(
 export async function runCaseAnalysisAgent(params: {
   caseData: CaseIntakeData;
   evidences?: EvidenceInspectionResult[];
-  ragBundle: RetrievedLegalRagBundle;
+  ragBundle: LegalEngineBundle;
   prompts?: AiPromptsConfig;
   runtime: AiRuntimeConfig;
 }): Promise<{ analysis: CaseAnalysisResult; modelUsed: string }> {
   const analysisBasePrompt =
     params.prompts?.courtAnalysisPrompt || DEFAULT_AI_PROMPTS_CONFIG.courtAnalysisPrompt;
-  const instructions = `${analysisBasePrompt}
+  const instructions = `هذه محاكاة تعليمية وليست حكماً حقيقياً. الشكل قبل الموضوع؛ حدد نقاط النزاع وقيّم الأدلة وسبب الحكم. النص الحرفي من المصادر [مN] فقط؛ البطاقة شرح مشتق.\n${analysisBasePrompt}
 
 مهام التحليل الإلزامية:
 1. التكييف القانوني الصحيح المستخلص من الوقائع (وليس بالضرورة التصنيف الذي اختاره المستخدم).
@@ -163,7 +164,7 @@ export async function runOpponentAgent(params: {
   userMessage: string;
   evidences?: EvidenceInspectionResult[];
   appealFiling?: AppealFilingData | null;
-  ragBundle: RetrievedLegalRagBundle;
+  ragBundle: LegalEngineBundle;
   prompts: AiPromptsConfig;
   runtime: AiRuntimeConfig;
 }): Promise<{
@@ -241,9 +242,9 @@ ${params.ragBundle.contextBlock}`;
     temperature: 0.3,
   });
 
-  const verified = verifyLegalCitations(
+  const verified = await finalizeCourtAnswer(
     (data.opponentReply || "").trim(),
-    params.ragBundle.citations,
+    params.ragBundle,
   );
 
   return {
@@ -268,7 +269,7 @@ export async function runJudgeAgent(params: {
   opponentReply: string;
   evidences?: EvidenceInspectionResult[];
   appealFiling?: AppealFilingData | null;
-  ragBundle: RetrievedLegalRagBundle;
+  ragBundle: LegalEngineBundle;
   prompts: AiPromptsConfig;
   runtime: AiRuntimeConfig;
 }): Promise<{
@@ -368,9 +369,9 @@ ${params.ragBundle.contextBlock}`;
   // Enforce Readiness gate programmatically: never close if readiness criteria aren't satisfied
   const canClose = params.readinessState.readyForVerdict && Boolean(data.isClosing);
 
-  const verified = verifyLegalCitations(
+  const verified = await finalizeCourtAnswer(
     (data.judgeReply || "").replace(/\[\[CLOSING_ARGUMENTS\]\]/g, "").trim(),
-    params.ragBundle.citations,
+    params.ragBundle,
   );
 
   return {
@@ -402,7 +403,7 @@ export async function runLegalAdvisorAgent(params: {
   userQuestion: string;
   evidences?: EvidenceInspectionResult[];
   appealFiling?: AppealFilingData | null;
-  ragBundle: RetrievedLegalRagBundle;
+  ragBundle: LegalEngineBundle;
   prompts?: AiPromptsConfig;
   runtime: AiRuntimeConfig;
 }): Promise<{ guidance: AdvisorGuidance; modelUsed: string }> {
@@ -415,7 +416,7 @@ export async function runLegalAdvisorAgent(params: {
     params.prompts?.courtPrivateAdvisorPrompt ||
     DEFAULT_AI_PROMPTS_CONFIG.courtPrivateAdvisorPrompt;
 
-  const instructions = `${privateAdvisorBase}
+  const instructions = `هذه محاكاة تعليمية وليست حكماً حقيقياً. الشكل قبل الموضوع؛ حدد نقاط النزاع وقيّم الأدلة وسبب الحكم. النص الحرفي من المصادر [مN] فقط؛ البطاقة شرح مشتق.\n${privateAdvisorBase}
 
 قواعد الإخراج والسرية الإلزامية:
 1. قدّم مشورة عملية دقيقة تساعد على الرد المباشر والمنضبط على آخر دفع للخصم أو سؤال للقاضي.
@@ -461,9 +462,9 @@ ${params.ragBundle.contextBlock}`;
     temperature: 0.35,
   });
 
-  const verified = verifyLegalCitations(
+  const verified = await finalizeCourtAnswer(
     (data.tacticalAdvice || "").trim(),
-    params.ragBundle.citations,
+    params.ragBundle,
   );
 
   return {
@@ -471,9 +472,9 @@ ${params.ragBundle.contextBlock}`;
       id: `adv_${Date.now()}`,
       questionAsked: params.userQuestion,
       tacticalAdvice: verified.sanitizedText,
-      legalRisks: Array.isArray(data.legalRisks) ? data.legalRisks : [],
-      suggestedReplies: Array.isArray(data.suggestedReplies) ? data.suggestedReplies : [],
-      suggestedRequests: Array.isArray(data.suggestedRequests) ? data.suggestedRequests : [],
+      legalRisks: Array.isArray(data.legalRisks) ? await Promise.all(data.legalRisks.map(async r=>(await finalizeCourtAnswer(r,params.ragBundle)).sanitizedText)) : [],
+      suggestedReplies: Array.isArray(data.suggestedReplies) ? await Promise.all(data.suggestedReplies.map(async r=>(await finalizeCourtAnswer(r,params.ragBundle)).sanitizedText)) : [],
+      suggestedRequests: Array.isArray(data.suggestedRequests) ? await Promise.all(data.suggestedRequests.map(async r=>(await finalizeCourtAnswer(r,params.ragBundle)).sanitizedText)) : [],
       citations: verified.verifiedCitations,
       createdAt: new Date().toISOString(),
     },
@@ -493,13 +494,13 @@ export async function runJudgeVerdictAgent(params: {
   evidences?: EvidenceInspectionResult[];
   appealFiling?: AppealFilingData | null;
   previousVerdictSummary?: string;
-  ragBundle: RetrievedLegalRagBundle;
+  ragBundle: LegalEngineBundle;
   prompts: AiPromptsConfig;
   runtime: AiRuntimeConfig;
 }): Promise<{ verdict: VerdictData; modelUsed: string }> {
   const isAppeal = Boolean(params.appealFiling);
 
-  const instructions = `${params.prompts.courtVerdictPrompt}
+  const instructions = `هذه محاكاة تعليمية وليست حكماً حقيقياً. الشكل قبل الموضوع؛ حدد نقاط النزاع وقيّم الأدلة وسبب الحكم. النص الحرفي من المصادر [مN] فقط؛ البطاقة شرح مشتق.\n${params.prompts.courtVerdictPrompt}
 
 قواعد إلزامية لصياغة صك الحكم اليمني:
 - التزم بتسلسل: الديباجة -> الوقائع والطلبات -> الدفوع الشكلية والفصل فيها أولاً -> التسبيب والأسانيد اليمنية الموثقة -> المنطوق والمصاريف.
@@ -554,9 +555,9 @@ ${params.ragBundle.contextBlock}`;
   });
 
   const combinedTextForVerify = `${data.factsSummary || ""}\n${data.legalGrounds || ""}\n${data.verdictRuling || ""}`;
-  const verifiedOutcome = verifyLegalCitations(combinedTextForVerify, params.ragBundle.citations);
-  const verifiedGrounds = verifyLegalCitations(data.legalGrounds || "", params.ragBundle.citations);
-  const verifiedRuling = verifyLegalCitations(data.verdictRuling || "", params.ragBundle.citations);
+  const verifiedOutcome = await finalizeCourtAnswer(combinedTextForVerify, params.ragBundle);
+  const verifiedGrounds = await finalizeCourtAnswer(data.legalGrounds || "", params.ragBundle);
+  const verifiedRuling = await finalizeCourtAnswer(data.verdictRuling || "", params.ragBundle);
 
   const hasForensicLimit = (params.evidences || []).some(
     (e) => e.requiresHumanExpert || e.readabilityStatus !== "digital_readable",
@@ -573,7 +574,7 @@ ${params.ragBundle.contextBlock}`;
       (isAppeal
         ? "محكمة المستشار الاستئنافية الافتراضية — الشعبة المدنية والتجارية"
         : "محكمة المستشار الافتراضية — الدائرة الابتدائية المختصة"),
-    factsSummary: (data.factsSummary || "").trim(),
+    factsSummary: (await finalizeCourtAnswer((data.factsSummary || "").trim(),params.ragBundle)).sanitizedText,
     legalGrounds: verifiedGrounds.sanitizedText,
     verdictRuling: verifiedRuling.sanitizedText,
     courtCosts:
@@ -582,12 +583,9 @@ ${params.ragBundle.contextBlock}`;
       typeof data.strengthScore === "number" && Number.isFinite(data.strengthScore)
         ? Math.max(10, Math.min(96, Math.round(data.strengthScore)))
         : 55,
-    strengthAnalysis: (data.strengthAnalysis || "").trim(),
-    recommendations: Array.isArray(data.recommendations) ? data.recommendations : [],
-    verifiedCitations:
-      verifiedOutcome.verifiedCitations.length > 0
-        ? verifiedOutcome.verifiedCitations
-        : params.ragBundle.citations.slice(0, 4),
+    strengthAnalysis: (await finalizeCourtAnswer((data.strengthAnalysis || "").trim(),params.ragBundle)).sanitizedText,
+    recommendations: Array.isArray(data.recommendations) ? await Promise.all(data.recommendations.map(async r=>(await finalizeCourtAnswer(r,params.ragBundle)).sanitizedText)) : [],
+    verifiedCitations: verifiedOutcome.verifiedCitations,
     jurisdictionDivergences:
       params.ragBundle.divergences.length > 0 ? params.ragBundle.divergences : undefined,
     isAppeal,

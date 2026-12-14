@@ -32,7 +32,7 @@ export interface VerifiedLegalCitation {
   officialSource?: string;
   adenDivergenceNote?: string;
   verified: boolean;
-  sourceKind: "yemeni_statute_corpus" | "knowledge_sources_rag" | "unverified";
+  sourceKind: "legal_articles" | "yemeni_statute_corpus" | "knowledge_sources_rag" | "unverified";
 }
 
 export interface CaseAnalysisResult {
