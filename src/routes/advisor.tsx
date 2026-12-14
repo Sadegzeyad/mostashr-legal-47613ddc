@@ -3,9 +3,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
+  PanelRight,
+  BookOpen,
+  Scale,
+  ChevronDown,
   ArrowRight,
   X,
-  Copy as CopyIcon,
   Download,
   History,
   Loader2,
@@ -17,6 +20,7 @@ import {
 import { downloadText } from "@/components/side-drawer";
 import {
   AdvisorHistorySheet,
+  AdvisorHistoryList,
 } from "@/components/advisor/advisor-history-sheet";
 import { AdvisorAssistantCard } from "@/components/advisor/advisor-message-view";
 import { AdvisorSourcesSheet } from "@/components/advisor/advisor-sources-sheet";
@@ -80,18 +84,18 @@ export function Advisor() {
   const [sessions, setSessions] = useState<AdvisorSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [sidebarExpanded, setSidebarExpanded] = useState(true);
+  const [awayFromBottom, setAwayFromBottom] = useState(false);
+  const scrollArea = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
 
   const [activeSources, setActiveSources] = useState<AdvisorGroundedSource[] | null>(null);
-  const [advisorMode, setAdvisorMode] = useState<AdvisorAnswerMode>(() => {
-    if (typeof window === "undefined") return "citizen";
-    try {
-      return normalizeAdvisorMode(window.localStorage.getItem(ADVISOR_MODE_STORAGE_KEY));
-    } catch {
-      return "citizen";
-    }
-  });
+  const [advisorMode, setAdvisorMode] = useState<AdvisorAnswerMode>("citizen");
+  useEffect(() => {
+    try { setAdvisorMode(normalizeAdvisorMode(window.localStorage.getItem(ADVISOR_MODE_STORAGE_KEY))); } catch { /* optional preference */ }
+  }, []);
 
   const [msgs, setMsgs] = useState<AdvisorMessage[]>([]);
   const [text, setText] = useState("");
@@ -121,9 +125,7 @@ export function Advisor() {
     setTimeout(() => void send(q, msgs.slice(0, idx), previous.attachments), 0);
   }
 
-  function copyText(t: string) {
-    void navigator.clipboard?.writeText(t).catch(() => undefined);
-  }
+
 
   useEffect(() => {
     if (!ready) return;
@@ -172,10 +174,16 @@ export function Advisor() {
   }
 
   useEffect(() => {
-    if (msgs.length > 0) {
-      end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    }
-  }, [msgs.length, busy]);
+    const area = scrollArea.current;
+    if (area && followLatest.current) area.scrollTop = area.scrollHeight;
+  }, [msgs, busy]);
+
+  function jumpToLatest() {
+    followLatest.current = true;
+    setAwayFromBottom(false);
+    const area = scrollArea.current;
+    if (area) area.scrollTop = area.scrollHeight;
+  }
 
   // إغلاق قائمة الخيارات عند النقر خارجها
   useEffect(() => {
@@ -288,6 +296,8 @@ export function Advisor() {
     const attachments = repeatedAttachments ?? (attachment ? [attachment] : []);
     const q = (overrideQuestion ?? text).trim() || (attachments.length ? "حلّل المرفق من الناحية القانونية اليمنية." : "");
     if (!q || busy || uploading) return;
+    followLatest.current = true;
+    setAwayFromBottom(false);
     const next: AdvisorMessage[] = [...(baseMsgs ?? msgs), { role: "user", content: q, ...(attachments.length ? { attachments } : {}) }];
     setMsgs([...next, { role: "assistant", content: "" }]);
     setText("");
@@ -381,22 +391,32 @@ export function Advisor() {
     onSelect: handleSelectSession,
     onNewChat: startNewChat,
     onDelete: handleDeleteSession,
+    busy: busy || uploading,
+    onRename: async (session: AdvisorSession, title: string) => {
+      const saved = await saveAdvisorSession(userId, { ...session, title });
+      setSessions((previous) => previous.map((item) => item.id === session.id ? saved : item));
+    },
   };
 
   const inChat = msgs.length > 0;
-  const streaming = busy && Boolean(msgs[msgs.length - 1]?.content);
 
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-background" dir="rtl">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 print:hidden">
+    <div className="flex h-[100dvh] overflow-hidden bg-background" dir="rtl">
+      {sidebarExpanded ? <aside aria-label="قائمة محادثات المستشار" className="hidden h-full w-72 shrink-0 border-l border-border bg-card lg:flex lg:flex-col print:hidden">
+        <div className="flex items-center gap-3 border-b border-border px-5 py-5"><Scale className="h-6 w-6 text-secondary" /><div><p className="font-bold">المُستشار</p><p className="text-xs text-muted-foreground">مساحتك للاستشارات القانونية</p></div></div>
+        <div className="min-h-0 flex-1"><AdvisorHistoryList {...historyProps} /></div>
+      </aside> : null}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <header className="flex shrink-0 items-center justify-between gap-1 border-b border-border/60 bg-card px-2 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 print:hidden">
         <div className="flex items-center gap-1.5">
           <Button asChild variant="ghost" size="icon" className="h-9 w-9 rounded-full" title="العودة إلى الرئيسية">
             <Link to="/" aria-label="العودة إلى الرئيسية"><ArrowRight className="h-4 w-4" /></Link>
           </Button>
+          <button type="button" onClick={() => setSidebarExpanded(!sidebarExpanded)} aria-label={sidebarExpanded ? "طي القائمة الجانبية" : "إظهار القائمة الجانبية"} aria-expanded={sidebarExpanded} className="hidden h-10 w-10 items-center justify-center rounded-xl hover:bg-muted lg:flex"><PanelRight className="h-5 w-5" /></button>
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-muted"
+            className="flex h-10 w-10 items-center justify-center rounded-xl transition hover:bg-muted lg:hidden"
             aria-label="سجل محادثات المساعد"
           >
             <History className="h-4 w-4 text-muted-foreground" />
@@ -431,29 +451,30 @@ export function Advisor() {
               </button>
             ))}
           </div>
-          <span className="text-base font-semibold text-foreground">المستشار الذكي</span>
+          <span className="text-sm font-bold text-foreground sm:text-base">المستشار الذكي</span>
         </div>
       </header>
 
-      <main className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-hidden px-4">
+      <main className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col overflow-hidden px-3 sm:px-8">
         {!inChat ? (
           <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-2 py-6 text-center sm:justify-center">
-            <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
+            <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-gold-border bg-gold-wash shadow-sm">
               <Sparkles className="h-8 w-8 text-primary" />
             </div>
-            <h1 className="mb-2 text-2xl font-bold text-foreground">كيف أستطيع مساعدتك اليوم؟</h1>
+            <span className="mb-3 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-semibold text-text-gold">فهم قانوني · مصادر قابلة للمراجعة</span>
+            <h1 className="mb-3 text-2xl font-bold leading-relaxed text-foreground sm:text-4xl">سؤالك القانوني،<br /><span className="text-text-gold">بداية الطريق إلى حقك.</span></h1>
             <p className="max-w-md text-sm text-muted-foreground">
-              اطرح سؤالك القانوني وفق التشريعات اليمنية.
+              اشرح موقفك أو اطلب نص مادة. راجع المصادر التي يستند إليها الرد قبل اتخاذ أي إجراء.
             </p>
-            <div className="mt-6 grid w-full max-w-xl gap-2">
+            <div className="mt-6 grid w-full max-w-2xl gap-3 sm:grid-cols-2">
               {QUICK_OFFICIAL_QUESTIONS.map((q) => (
                 <button
                   key={q}
                   type="button"
                   onClick={() => void send(q)}
-                  className="rounded-2xl border border-border bg-muted/40 px-4 py-2.5 text-right text-sm text-foreground transition hover:bg-muted"
+                  className="group flex items-start gap-3 rounded-2xl border border-border bg-card px-4 py-4 text-right text-sm leading-6 text-foreground shadow-xs transition hover:border-secondary hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {q}
+                  <BookOpen className="mt-1 h-4 w-4 shrink-0 text-secondary" /><span>{q}</span>
                 </button>
               ))}
             </div>
@@ -468,7 +489,7 @@ export function Advisor() {
             ) : null}
           </div>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col">
+          <div className="relative flex min-h-0 flex-1 flex-col">
             <div className="flex items-center justify-between py-2 print:hidden">
               <button
                 type="button"
@@ -479,11 +500,11 @@ export function Advisor() {
                 محادثة جديدة
               </button>
             </div>
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain py-2 pb-4">
+            <div ref={scrollArea} onScroll={(event) => { const area = event.currentTarget; const away = area.scrollHeight - area.scrollTop - area.clientHeight > 80; followLatest.current = !away; setAwayFromBottom(away); }} className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain py-2 pb-4">
               {msgs.map((m, i) =>
                 m.role === "user" ? (
                   <div key={i} className="flex justify-start">
-                    <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl bg-muted px-4 py-2.5 text-[14px] leading-relaxed text-foreground">
+                    <div className="max-w-[90%] whitespace-pre-wrap rounded-2xl rounded-tr-sm border border-border bg-accent px-4 py-3 sm:max-w-[80%] text-[14px] leading-relaxed text-foreground">
                       {m.attachments?.map((item) => <AdvisorAttachmentView key={item.path} attachment={item} />)}
                       {m.content}
                     </div>
@@ -499,18 +520,11 @@ export function Advisor() {
                     ) : (
                       <div className="flex items-center gap-2 px-1 py-1">
                         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                        <span className="text-sm text-muted-foreground">جاري التحليل...</span>
+                        <span role="status" className="text-sm text-muted-foreground">أراجع سؤالك ومصادره القانونية…</span>
                       </div>
                     )}
                     {m.content && !(busy && i === msgs.length - 1) ? (
                       <div className="flex items-center gap-1 self-end px-1 print:hidden">
-                        <button
-                          type="button"
-                          onClick={() => copyText(m.content)}
-                          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-                        >
-                          <CopyIcon className="h-3 w-3" /> نسخ
-                        </button>
                         {i === msgs.length - 1 ? (
                           <button
                             type="button"
@@ -525,7 +539,7 @@ export function Advisor() {
                   </div>
                 ),
               )}
-              {streaming ? (
+              {busy ? (
                 <div className="flex justify-end">
                   <button
                     type="button"
@@ -538,17 +552,18 @@ export function Advisor() {
               ) : null}
               <div ref={end} />
             </div>
+            {awayFromBottom ? <button type="button" onClick={jumpToLatest} className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs shadow-md"><ChevronDown className="h-4 w-4" />آخر الرد</button> : null}
           </div>
         )}
       </main>
 
       <div
-        className="mx-auto w-full max-w-3xl shrink-0 bg-background px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] print:hidden"
+        className="mx-auto w-full max-w-4xl shrink-0 bg-background px-3 pt-3 sm:px-8 pb-[max(0.75rem,env(safe-area-inset-bottom))] print:hidden"
       >
         <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" aria-label="اختيار مرفق للسؤال" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadAttachment(file); }} />
         {attachmentError ? <p role="alert" className="mb-2 text-sm text-destructive">{attachmentError}</p> : null}
         {attachment ? <div className="mb-2 flex items-center gap-2"><AdvisorAttachmentView attachment={attachment} /><Button variant="ghost" size="icon" aria-label="إزالة المرفق" disabled={busy} onClick={() => setAttachment(null)}><X className="h-4 w-4" /></Button></div> : null}
-        <div className="flex items-end gap-1 rounded-3xl border border-border bg-muted px-2 py-2 shadow-sm">
+        <div className="flex items-end gap-1 rounded-2xl border border-border bg-card px-2 py-2 shadow-sm focus-within:border-secondary focus-within:ring-2 focus-within:ring-secondary/15">
           <Button
             variant="ghost" size="icon"
             onClick={() => fileInput.current?.click()}
@@ -563,27 +578,29 @@ export function Advisor() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 void send();
               }
             }}
             aria-label="اكتب سؤالك القانوني"
-            placeholder="اسأل أي شيء"
+            placeholder="اكتب سؤالك أو تفاصيل موقفك…"
             rows={1}
             dir="rtl"
             className="max-h-32 min-h-[40px] min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-base text-foreground outline-hidden placeholder:text-muted-foreground"
           />
           <button
             type="button"
-            onClick={() => void send()}
-            disabled={busy || uploading || (!text.trim() && !attachment)}
+            onClick={() => busy ? stopGenerating() : void send()}
+            disabled={!busy && (uploading || (!text.trim() && !attachment))}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-30"
-            aria-label="إرسال السؤال"
+            aria-label={busy ? "إيقاف الإجابة" : "إرسال السؤال"}
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-5 w-5" />}
+            {busy ? <Square className="h-4 w-4" /> : <ArrowUp className="h-5 w-5" />}
           </button>
         </div>
+        <p className="mt-2 text-center text-[10px] leading-4 text-muted-foreground">الإجابة استرشادية. تحقق من المصادر واستشر محامياً قبل اتخاذ القرار.</p>
+      </div>
       </div>
 
       <AdvisorHistorySheet open={historyOpen} onClose={() => setHistoryOpen(false)} {...historyProps} />

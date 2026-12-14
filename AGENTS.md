@@ -40,3 +40,7 @@ use the editor.
 
 - Return explicit notebook card DTO fields, excluding tsv and embedding vectors, so server functions remain serializable.
 - Admin prompt tests use the same LegalEngineBundle and finalizer as production agents to prevent legacy retrieval drift.
+
+## Advisor presentation
+- Reuse AdvisorHistoryList for desktop and mobile, with a Radix modal on mobile, to keep session actions and keyboard access consistent.
+- Follow new answer text only while the reader is near the bottom; always expose cancellation before the first answer byte.

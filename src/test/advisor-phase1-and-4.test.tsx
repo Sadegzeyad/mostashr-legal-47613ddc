@@ -100,9 +100,9 @@ describe("أوضاع المواطن/المحامي والتحقق المرجعي
       ragContextBlock: "=== سياق RAG ===",
     });
 
-    expect(citizenPrompt).toContain("اتبع منهجية المحامي اليمني");
+    expect(citizenPrompt).toContain(DEFAULT_AI_PROMPTS_CONFIG.advisorSystemPrompt);
     expect(citizenPrompt).toContain("وضع مواطن");
-    expect(lawyerPrompt).toContain("اتبع منهجية المحامي اليمني");
+    expect(lawyerPrompt).toContain(DEFAULT_AI_PROMPTS_CONFIG.advisorSystemPrompt);
     expect(lawyerPrompt).toContain("وضع محامٍ");
   });
 
@@ -212,6 +212,26 @@ describe("أوضاع المواطن/المحامي والتحقق المرجعي
     expect(JSON.parse(reqInit.body || "{}")).toMatchObject({
       mode: "lawyer",
     });
+  });
+
+  it("يتيح إيقاف الطلب قبل وصول أول حرف من الإجابة", async () => {
+    let requestSignal: AbortSignal | undefined;
+    const pendingFetch = vi.fn((_url: string, options: RequestInit) => {
+      requestSignal = options.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        requestSignal?.addEventListener("abort", () => reject(new DOMException("cancelled", "AbortError")), { once: true });
+      });
+    });
+    vi.stubGlobal("fetch", pendingFetch);
+    render(<Advisor />);
+    fireEvent.change(screen.getByLabelText("اكتب سؤالك القانوني"), { target: { value: "اشرح الاستئناف" } });
+    fireEvent.click(screen.getByLabelText("إرسال السؤال"));
+    await waitFor(() => expect(pendingFetch).toHaveBeenCalledTimes(1));
+    const cancel = await screen.findByRole("button", { name: /^إيقاف الإجابة$/ });
+    expect(cancel).toBeEnabled();
+    fireEvent.click(cancel);
+    await waitFor(() => expect(requestSignal?.aborted).toBe(true));
+    await screen.findByRole("button", { name: /^إرسال السؤال$/ });
   });
 
   it("يعرض لوحة اختبار جودة المستشار الثلاثيني في الإدارة مع زر التشغيل ومخطط SQL", () => {

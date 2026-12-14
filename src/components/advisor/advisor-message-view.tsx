@@ -25,7 +25,7 @@ export function AdvisorFormattedMessage({ content }: { content: string }) {
   if (blocks.length === 0) return null;
 
   return (
-    <div className="space-y-3.5 text-[15px] leading-7 text-foreground">
+    <div className="space-y-3.5 break-words text-[15px] leading-8 text-foreground">
       {blocks.map((block, idx) => {
         if (block.type === "heading") {
           return (
@@ -46,7 +46,7 @@ export function AdvisorFormattedMessage({ content }: { content: string }) {
             >
               <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-[var(--gold-primary)]">
                 <Scale className="h-3.5 w-3.5 shrink-0" />
-                <span>نص قانوني مرجعي</span>
+                <span>نص مقتبس للمراجعة</span>
               </div>
               {block.lines.map((line, lineIdx) => (
                 <p key={lineIdx} className={lineIdx > 0 ? "mt-1.5" : ""}>
@@ -133,6 +133,7 @@ export function AdvisorAssistantCard({
 
   return (
     <article className="rounded-[16px] border border-border/70 bg-card px-4 py-4 sm:px-5 sm:py-5 shadow-[var(--soft-shadow)]">
+      <div className="mb-4 flex items-center gap-2 text-xs font-bold text-text-gold"><Scale className="h-4 w-4" /><span>المستشار · التحليل القانوني</span></div>
       {content ? (
         <AdvisorFormattedMessage content={content} />
       ) : (
@@ -151,7 +152,7 @@ export function AdvisorAssistantCard({
               className="group flex min-h-[44px] min-w-0 max-w-full flex-1 items-center justify-between gap-2 rounded-[12px] bg-[var(--gold-wash)]/70 px-3 text-right transition-colors hover:bg-[var(--gold-wash)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--gold-primary)] sm:flex-initial"
             >
               <span className="flex min-w-0 items-center gap-2">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <ShieldCheck className="h-4 w-4 shrink-0 text-secondary" />
                 <span className="min-w-0">
                   <span className="block text-xs font-extrabold text-foreground whitespace-nowrap tabular-nums">
                     المصادر المعتمدة ({sources.length})
@@ -179,8 +180,8 @@ export function AdvisorAssistantCard({
           >
             {copied ? (
               <>
-                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span className="text-emerald-700 dark:text-emerald-400">تم النسخ</span>
+                <Check className="h-3.5 w-3.5 text-secondary" />
+                <span className="text-secondary">تم النسخ</span>
               </>
             ) : (
               <>
