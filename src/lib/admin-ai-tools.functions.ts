@@ -5,10 +5,7 @@ import { buildAdvisorLayeredInstructions, type AiPromptsConfig } from "@/lib/ai-
 import {
   clearServerAiSettingsCache,
   loadServerAiSettings,
-  loadServerRagContext,
-  loadUnifiedProjectRagContext,
 } from "@/lib/ai-server-config";
-import { DEFAULT_RAG_TOP_K } from "@/lib/rag-engine";
 import { callLovableGatewayText } from "@/lib/lovable-ai-gateway";
 import {
   runCaseAnalysisAgent,
@@ -19,7 +16,7 @@ import {
 } from "@/lib/virtual-court-agents";
 import { evaluateJudicialReadiness } from "@/lib/virtual-court-readiness";
 import type { AppealFilingData, CaseIntakeData } from "@/lib/virtual-court-types";
-import { retrieveVerifiedYemeniStatutes, verifyLegalCitations } from "@/lib/yemeni-legal-rag";
+
 
 const TESTABLE_PROMPT_KEYS = [
   "advisorSystemPrompt",
@@ -70,9 +67,10 @@ export const testAdminPrompt = createServerFn({ method: "POST" })
     }
 
     const startedAt = Date.now();
-    const [{ runtime, prompts }, serverRag] = await Promise.all([
+    const { retrieveLegalEngine } = await import("@/lib/legal-engine.server");
+    const [{ runtime, prompts }, ragBundle] = await Promise.all([
       loadServerAiSettings(),
-      loadServerRagContext(data.sampleQuery, true, 4, data.sampleCategory),
+      retrieveLegalEngine(data.sampleQuery, [], true),
     ]);
 
     const overridePrompts: AiPromptsConfig = {
@@ -80,12 +78,7 @@ export const testAdminPrompt = createServerFn({ method: "POST" })
       [data.agentKey]: data.promptText,
     };
 
-    const ragBundle = retrieveVerifiedYemeniStatutes({
-      query: data.sampleQuery,
-      category: data.sampleCategory,
-      dbMatches: serverRag.matches,
-      topK: 4,
-    });
+
 
     const sampleCase: CaseIntakeData = {
       role: "plaintiff",
@@ -120,17 +113,11 @@ export const testAdminPrompt = createServerFn({ method: "POST" })
       data.agentKey === "advisorCitizenModePrompt" ||
       data.agentKey === "advisorLawyerModePrompt"
     ) {
-      const unifiedAdvisorRag = await loadUnifiedProjectRagContext(
-        data.sampleQuery,
-        true,
-        DEFAULT_RAG_TOP_K,
-        data.sampleCategory,
-      );
       const testMode = data.agentKey === "advisorLawyerModePrompt" ? "lawyer" : "citizen";
       const instructions = buildAdvisorLayeredInstructions({
         prompts: overridePrompts,
         mode: testMode,
-        ragContextBlock: unifiedAdvisorRag.contextBlock,
+        ragContextBlock: ragBundle.contextBlock,
       });
       const res = await callLovableGatewayText({
         task: "advisor",
@@ -138,15 +125,16 @@ export const testAdminPrompt = createServerFn({ method: "POST" })
         input: [{ role: "user", content: data.sampleQuery }],
         runtime,
       });
-      const verified = verifyLegalCitations(res.text, unifiedAdvisorRag.citations);
+      const { finalizeLegalAnswer } = await import("@/lib/legal-grounding.server");
+      const verified = await finalizeLegalAnswer(res.text, ragBundle);
       return {
         ok: true,
-        output: verified.sanitizedText,
+        output: verified.text,
         modelUsed: res.modelUsed,
         latencyMs: Date.now() - startedAt,
-        ragMatchesCount: unifiedAdvisorRag.ragMatchesCount,
-        verifiedCitations: verified.verifiedCitations,
-        unverifiedClaims: verified.unverifiedClaims,
+        ragMatchesCount: ragBundle.ragMatchesCount,
+        verifiedCitations: verified.citations,
+        unverifiedClaims: [],
       };
     }
 

@@ -70,7 +70,7 @@ export async function manageNotebookServer(d:NotebookInput,db:SupabaseClient<Dat
  if(notebooks.error)throw new Error('تعذر تحميل الدفاتر.');
  const sources=await db.from('knowledge_sources').select('id,title,notebook_id,source_url,source_authority,is_official,fetched_at,effective_date').order('updated_at',{ascending:false}).limit(200);
  const articles=await db.from('legal_articles').select('*').order('position').limit(5000);
- const cards=await db.from('legal_article_cards').select('*').limit(5000);
+ const cards=await db.from('legal_article_cards').select('article_id,topic,taxonomy,plain_summary,keywords,synonyms,sample_questions,related_articles,legal_effect,conditions,exceptions,enrichment_hash,enriched_at,enrichment_model,manually_edited,embedding_model,search_text').limit(5000);
  const jobs=await db.from('legal_index_jobs').select('*').eq('kind','enrich').order('updated_at',{ascending:false}).limit(100);
  const admin=await getPortableSupabaseAdmin();if(!admin)throw new Error('تعذر قراءة حالة الفهرسة.');
  const indexStatus=await admin.rpc('legal_source_index_status');

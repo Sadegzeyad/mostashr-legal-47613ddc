@@ -45,6 +45,21 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
+// Isolate server-only SDK transport from the browser-like test environment.
+// Existing fetch fixtures still exercise agent prompts and error propagation.
+vi.mock("@/lib/gateway-stream.server", () => ({
+ readGatewayText: async (params: {model:string;instructions?:string;input:unknown[]}) => {
+  const response=await fetch("https://test.invalid/gateway", {method:"POST",body:JSON.stringify(params)});
+  if(!response.ok)throw new Error(`Gateway fixture failed (${response.status})`);
+  const data=await response.json();
+  return String(data.output_text ?? "");
+ },
+}));
+// Citation finalization is covered separately; these tests cover orchestration only.
+vi.mock("@/lib/legal-grounding.server", () => ({
+ finalizeCourtAnswer: async (text:string) => ({sanitizedText:text,verifiedCitations:[]}),
+}));
+
 import {
   clearGatewayCachesForTests,
   buildCumulativeCaseSummary,
@@ -65,7 +80,12 @@ import {
   evaluateAppealAdmissibility,
   evaluateJudicialReadiness,
 } from "@/lib/virtual-court-readiness";
+import type { LegalEngineBundle } from "@/lib/legal-engine.server";
 import { retrieveVerifiedYemeniStatutes, verifyLegalCitations } from "@/lib/yemeni-legal-rag";
+// Agent orchestration tests do not retrieve from the legacy statute corpus.
+function courtEngineFixture(): LegalEngineBundle {
+ return {articles:[],cards:[],citations:[],sources:[],contextBlock:'مصادر اختبارية فارغة',directAnswer:null,requestedIds:[],divergences:[],divergencePromptBlock:'',ragMatchesCount:0,warnings:[]};
+}
 import {
   detectDocumentContradictions,
   extractDigitalPdfText,
@@ -228,10 +248,7 @@ describe("اختبارات القبول العشرة لإعادة بناء ال�
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const ragBundle = retrieveVerifiedYemeniStatutes({
-      query: SAMPLE_CASE.facts,
-      category: SAMPLE_CASE.category,
-    });
+    const ragBundle = courtEngineFixture();
 
     const { analysis } = await runCaseAnalysisAgent({
       caseData: SAMPLE_CASE,
@@ -665,10 +682,7 @@ describe("اختبارات القبول العشرة لإعادة بناء ال�
       }),
     );
 
-    const ragBundle = retrieveVerifiedYemeniStatutes({
-      query: "استئناف المادة 283 مرافعات",
-      category: SAMPLE_CASE.category,
-    });
+    const ragBundle = courtEngineFixture();
     const { verdict: appealVerdict } = await runJudgeVerdictAgent({
       caseData: SAMPLE_CASE,
       readinessState: readyAppeal,
