@@ -101,6 +101,19 @@ export function isGeminiModelNotFoundError(err: unknown): boolean {
   return /\b404\b|NOT_FOUND|no longer available|is not found/i.test(msg);
 }
 
+/** ضغط مؤقت أو مهلة لدى المزود: يُجرَّب النموذج البديل التالي بدل إسقاط الطلب. */
+export function isGeminiTransientError(err: unknown): boolean {
+  const status =
+    typeof err === "object" && err !== null && "status" in err
+      ? Number((err as { status?: unknown }).status)
+      : NaN;
+  if (status === 429 || status === 500 || status === 503 || status === 504) return true;
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return /\b(?:429|500|503|504)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|DEADLINE_EXCEEDED|high demand|overloaded|timed? ?out|aborted/i.test(
+    msg,
+  );
+}
+
 export function formatGeminiClientError(err: unknown): AiGatewayError {
   const status =
     typeof err === "object" && err !== null && "status" in err
@@ -484,9 +497,12 @@ export async function callLovableGatewayText(params: GatewayCallParams): Promise
         temperature?: number;
         thinkingConfig?: { thinkingLevel: ThinkingLevel };
         responseMimeType?: string;
+        httpOptions: { timeout: number };
       } = {
         systemInstruction: params.instructions,
         maxOutputTokens,
+        // A hung model must not hold the whole court turn; the next candidate takes over.
+        httpOptions: { timeout: params.task === "verdict" ? 90_000 : 45_000 },
       };
       if (!isGemini4Model(candidateModel)) {
         geminiConfig.temperature = temperature;
@@ -516,7 +532,7 @@ export async function callLovableGatewayText(params: GatewayCallParams): Promise
           code: "gateway_error",
           retryable: true,
         });
-        break;
+        continue;
       } catch (err) {
         const formatted = formatGeminiClientError(err);
         if (formatted.status === 503 && /\b400\b|INVALID_ARGUMENT/i.test(String(err ?? ""))) {
@@ -525,14 +541,14 @@ export async function callLovableGatewayText(params: GatewayCallParams): Promise
             if (retryText) return { text: retryText, modelUsed: `gemini/${candidateModel}` };
           } catch (retryErr) {
             lastError = formatGeminiClientError(retryErr);
-            if (isGeminiModelNotFoundError(retryErr) && idx < extendedCandidates.length - 1) {
+            if (isGeminiModelNotFoundError(retryErr) || isGeminiTransientError(retryErr)) {
               continue;
             }
             break;
           }
         }
         lastError = formatted;
-        if (isGeminiModelNotFoundError(err) && idx < extendedCandidates.length - 1) {
+        if (isGeminiModelNotFoundError(err) || isGeminiTransientError(err)) {
           continue;
         }
         break;

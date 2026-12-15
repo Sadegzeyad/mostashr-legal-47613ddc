@@ -130,7 +130,7 @@ describe("تشغيل المستشار بمتغيرات البيئة وموثوق
     expect(replyText).toContain("ستون يوماً");
     expect(
       streamCalls.some(
-        (c) => c.apiKey === "AIza-env-gemini-live" && c.model === "gemini-2.5-flash",
+        (c) => c.apiKey === "AIza-env-gemini-live" && c.model === "gemini-3.1-flash-lite",
       ),
     ).toBe(true);
   });

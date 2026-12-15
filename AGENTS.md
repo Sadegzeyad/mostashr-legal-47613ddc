@@ -37,6 +37,7 @@ use the editor.
 - Share canonical aliases and Dice matching (>0.5) through legal-articles for direct retrieval and citation verification; rank canonical matches first and never relax literal quotation checks.
 - Store provider keys only in service-role-only ai_provider_keys with AES-GCM; return metadata and last_four only and check admin role before mutations.
 - Gateway inference uses the SDK; BYOK requests use fixed provider endpoints, never caller-supplied URLs, and never fall back after an unknown billed outcome.
+- A gateway refusal before the request starts (no credits, rate limit) falls through to the next provider, and Gemini candidates advance on overload or timeout, so one unavailable provider never blocks the advisor or the court.
 
 - Return explicit notebook card DTO fields, excluding tsv and embedding vectors, so server functions remain serializable.
 - Admin prompt tests use the same LegalEngineBundle and finalizer as production agents to prevent legacy retrieval drift.

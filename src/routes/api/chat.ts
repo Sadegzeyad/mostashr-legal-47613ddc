@@ -263,8 +263,9 @@ export const Route = createFileRoute("/api/chat")({
               }), { headers: responseHeaders });
             } catch (error) {
               // Unknown billed outcomes are not replayed through a second provider.
-              if (error instanceof GatewayError && (error.outcome === "unknown" || error.httpStatus === 402 || error.httpStatus === 429)) {
-                return new Response(AI_UNAVAILABLE_USER_MESSAGE, { status: error.httpStatus === 429 ? 429 : 503, headers: responseHeaders });
+              // A request the gateway refused before starting (no credits, rate limit) was never billed, so the next provider may answer.
+              if (error instanceof GatewayError && error.outcome === "unknown") {
+                return new Response(AI_UNAVAILABLE_USER_MESSAGE, { status: 503, headers: responseHeaders });
               }
             }
           }
