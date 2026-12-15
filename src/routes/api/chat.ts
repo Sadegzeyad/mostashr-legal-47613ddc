@@ -31,6 +31,7 @@ import {
   checkSlidingRateLimit,
   getClientRateLimitKey,
   isGeminiModelNotFoundError,
+  isGeminiTransientError,
 } from "@/lib/lovable-ai-gateway";
 
 export type ChatMessage = AdvisorMessage & { attachments?: AdvisorAttachment[] };
@@ -337,10 +338,8 @@ export const Route = createFileRoute("/api/chat")({
                   headers: responseHeaders,
                 });
               } catch (err) {
-                const msg = err instanceof Error ? err.message : String(err ?? "");
-                const isUnavailable = /\b503\b|UNAVAILABLE|high demand/i.test(msg);
                 if (
-                  (isGeminiModelNotFoundError(err) || isUnavailable) &&
+                  (isGeminiModelNotFoundError(err) || isGeminiTransientError(err)) &&
                   idx < geminiCandidates.length - 1
                 ) {
                   continue;

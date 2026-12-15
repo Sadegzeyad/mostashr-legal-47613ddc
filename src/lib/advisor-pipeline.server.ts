@@ -11,7 +11,11 @@ import {
   type AiRuntimeConfig,
 } from "@/lib/ai-config";
 import { loadServerAiSettings } from "@/lib/ai-server-config";
-import { buildGeminiThinkingConfig, isGeminiModelNotFoundError } from "@/lib/lovable-ai-gateway";
+import {
+  buildGeminiThinkingConfig,
+  isGeminiModelNotFoundError,
+  isGeminiTransientError,
+} from "@/lib/lovable-ai-gateway";
 import { resolveEnvProviderKeys } from "@/lib/server-env.server";
 import {
   buildPostStreamVerificationNotice,
@@ -200,9 +204,8 @@ export async function executeAdvisorTurnNonStreaming(params: {
           break;
         } catch (err) {
           lastFailureReason = err instanceof Error ? err.message : String(err);
-          const isUnavailable = /\b503\b|UNAVAILABLE|high demand/i.test(lastFailureReason);
           if (
-            (isGeminiModelNotFoundError(err) || isUnavailable) &&
+            (isGeminiModelNotFoundError(err) || isGeminiTransientError(err)) &&
             idx < geminiCandidates.length - 1
           ) {
             continue;
